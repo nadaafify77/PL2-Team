@@ -1,0 +1,6 @@
+# Course records: code|title|instructor
+CSC101|Introduction to Programming|Dr. K. Mensah
+CSC201|Data Structures|Dr. A. Owusu
+CSC301|Database Systems|Prof. N. Diallo
+BUS101|Principles of Management|Dr. E. Adeyemi
+CIV101|Engineering Drawing|Engr. S. Bello
