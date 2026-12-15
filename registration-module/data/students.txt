@@ -1,0 +1,13 @@
+# Student records: id|name|level|department|program
+S001|Amina Yusuf|100|Computer Science|BSc Computer Science
+S002|Daniel Mensah|100|Computer Science|BSc Information Technology
+S003|Sara Ahmed|200|Computer Science|BSc Computer Science
+S004|John Okoro|200|Business Administration|BBA
+S005|Maryam Bello|300|Computer Science|BSc Information Technology
+S006|Kelvin Boateng|300|Engineering|BSc Civil Engineering
+S007|Fatima Noor|400|Computer Science|BSc Computer Science
+S008|David Osei|100|Business Administration|BBA
+S009|Hawa Ibrahim|200|Engineering|BSc Civil Engineering
+S010|Michael Adeyemi|300|Business Administration|BBA
+S011|Linda Achieng|400|Computer Science|BSc Information Technology
+S012|Ahmed Salim|400|Engineering|BSc Civil Engineering

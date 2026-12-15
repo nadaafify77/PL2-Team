@@ -1,0 +1,6 @@
+# Course rules: courseCode|capacity|prerequisite (use - when there is no prerequisite)
+CSC101|30|-
+CSC201|25|CSC101
+CSC301|20|CSC201
+BUS101|30|-
+CIV101|4|-
