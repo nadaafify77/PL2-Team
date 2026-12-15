@@ -1,375 +1,319 @@
-import java.util.Scanner;
-import java.util.ArrayList;
 import javax.swing.*;
 import java.awt.*;
+import java.io.*;
+import java.util.*;
+import java.util.List;
 
-class Student {
-    private int Student_id;
-    private String Student_name;
-    private int Student_age;
-    private String Student_department;
-    private String Student_email;
-
-    public Student(int S_id, String S_name, int S_age, String S_department, String S_email) {
-        Student_id = S_id;
-        Student_name = S_name;
-        Student_age = S_age;
-        Student_department = S_department;
-        Student_email = S_email;
-    }
-
-    public void setid(int S_id) {
-        Student_id = S_id;
-    }
-
-    public void setname(String S_name) {
-        Student_name = S_name;
-    }
-
-    public void setage(int S_age) {
-        Student_age = S_age;
-    }
-
-    public void setdepartment(String S_department) {
-        Student_department = S_department;
-    }
-
-    public void setemail(String S_email) {
-        Student_email = S_email;
-    }
-
-    public int getid() {
-        return Student_id;
-    }
-
-    public String getname() {
-        return Student_name;
-    }
-
-    public int getage() {
-        return Student_age;
-    }
-
-    public String getdepartment() {
-        return Student_department;
-    }
-
-    public String getemail() {
-        return Student_email;
-    }
-
-    public void displayinfo() {
-        System.out.println("The S_id is " + Student_id);
-        System.out.println("The S_name is " + Student_name);
-        System.out.println("The S_age is " + Student_age);
-        System.out.println("The S_department is " + Student_department);
-        System.out.println("The S_email is " + Student_email);
+public class Main {
+    public static void main(String[] args) {
+        try {
+            UIManager.setLookAndFeel(UIManager.getSystemLookAndFeelClassName());
+        } catch (Exception ignored) { }
+        SwingUtilities.invokeLater(() -> new LoginFrame(new AuthService()).setVisible(true));
     }
 }
 
-class Studentmanager {
-    ArrayList<Student> students = new ArrayList<Student>();
+abstract class User {
+    private final String id;
+    private String name, email, password;
 
-    public void addstudent(Student student) {
-        students.add(student);
+    User(String id, String name, String email, String password) {
+        this.id = id; this.name = name; this.email = email; this.password = password;
     }
+    String getId() { return id; }
+    String getName() { return name; }
+    String getEmail() { return email; }
+    void setName(String name) { this.name = name; }
+    void setEmail(String email) { this.email = email; }
+    void setPassword(String password) { this.password = password; }
+    boolean checkPassword(String p) { return password.equals(p); }
 
-    public void displayaddstudents() {
-        for (int i = 0; i < students.size(); i++) {
-            students.get(i).displayinfo();
-        }
-    }
+    abstract String getRole();
+    abstract boolean hasPermission(String feature);
 
-    public void searchstudent(int id) {
-        for (int i = 0; i < students.size(); i++) {
-            if (id == students.get(i).getid()) {
-                students.get(i).displayinfo();
-                return;
-            }
-        }
-    }
-
-    public void delete(int id) {
-        for (int i = 0; i < students.size(); i++) {
-            if (id == students.get(i).getid()) {
-                students.remove(i);
-                return;
-            }
-        }
-    }
-
-    public void updateStudent(int id, String name, int age, String department, String email) {
-        for (int i = 0; i < students.size(); i++) {
-            if (id == students.get(i).getid()) {
-
-                students.get(i).setname(name);
-                students.get(i).setage(age);
-                students.get(i).setdepartment(department);
-                students.get(i).setemail(email);
-
-                System.out.println("Student updated successfully");
-                return;
-            }
-        }
-
-        System.out.println("Student not found");
-    }
+    String toFileLine() { return String.join(",", id, name, email, password, getRole()); }
 }
 
-class StudentFile {
+class Admin extends User {
+    Admin(String id, String name, String email, String password) { super(id, name, email, password); }
+    String getRole() { return "ADMIN"; }
+    boolean hasPermission(String feature) { return true; }
+}
 
-    static void save(Studentmanager sm) {
-        try (java.io.PrintWriter writer = new java.io.PrintWriter("students.txt")) {
+class Instructor extends User {
+    private static final Set<String> PERMS = Set.of("GRADES", "ATTENDANCE", "REPORTS", "HISTORY");
+    Instructor(String id, String name, String email, String password) { super(id, name, email, password); }
+    String getRole() { return "INSTRUCTOR"; }
+    boolean hasPermission(String feature) { return PERMS.contains(feature); }
+}
 
-            for (int i = 0; i < sm.students.size(); i++) {
-                Student s = sm.students.get(i);
+class Student extends User {
+    private static final Set<String> PERMS = Set.of("HISTORY");
+    Student(String id, String name, String email, String password) { super(id, name, email, password); }
+    String getRole() { return "STUDENT"; }
+    boolean hasPermission(String feature) { return PERMS.contains(feature); }
+}
 
-                writer.println(
-                        s.getid() + ";" +
-                                s.getname() + ";" +
-                                s.getage() + ";" +
-                                s.getdepartment() + ";" +
-                                s.getemail());
+class UserFileManager {
+    static final File DATA_DIR = new File("data");
+    private static final File FILE = new File(DATA_DIR, "users.txt");
+
+    static List<User> loadAll() {
+        List<User> list = new ArrayList<>();
+        DATA_DIR.mkdirs();
+        if (!FILE.exists()) {
+            list.add(new Admin("admin", "System Admin", "admin@uni.edu", "admin123"));
+            list.add(new Instructor("instructor", "Dr. Ahmed", "ahmed@uni.edu", "1234"));
+            list.add(new Student("student", "Sara Ali", "sara@uni.edu", "1234"));
+            saveAll(list);
+            return list;
+        }
+        try (BufferedReader br = new BufferedReader(new FileReader(FILE))) {
+            String line;
+            while ((line = br.readLine()) != null) {
+                String[] p = line.split(",");
+                if (p.length < 5) continue;
+                list.add(create(p[0], p[1], p[2], p[3], p[4]));
             }
+        } catch (IOException e) {
+            e.printStackTrace();
+        }
+        return list;
+    }
 
-        } catch (java.io.IOException e) {
-            JOptionPane.showMessageDialog(null, "Error Saving File");
+    static void saveAll(List<User> users) {
+        try (PrintWriter pw = new PrintWriter(new FileWriter(FILE))) {
+            for (User u : users) pw.println(u.toFileLine());
+        } catch (IOException e) {
+            e.printStackTrace();
         }
     }
 
-    static boolean load(Studentmanager sm) {
-        java.io.File file = new java.io.File("students.txt");
-
-        if (!file.exists())
-            return false;
-
-        try (java.util.Scanner reader = new java.util.Scanner(file)) {
-
-            while (reader.hasNextLine()) {
-                String line = reader.nextLine();
-                String[] data = line.split(";", -1);
-
-                if (data.length != 5)
-                    continue;
-
-                try {
-                    Student s = new Student(
-                            Integer.parseInt(data[0]),
-                            data[1],
-                            Integer.parseInt(data[2]),
-                            data[3],
-                            data[4]);
-
-                    sm.addstudent(s);
-
-                } catch (NumberFormatException e) {
-                    System.out.println("Invalid student data");
-                }
-            }
-
-            return true;
-
-        } catch (java.io.FileNotFoundException e) {
-            JOptionPane.showMessageDialog(null, "Error Loading File");
-            return false;
+    private static User create(String id, String name, String email, String pass, String role) {
+        switch (role) {
+            case "ADMIN":      return new Admin(id, name, email, pass);
+            case "INSTRUCTOR": return new Instructor(id, name, email, pass);
+            default:           return new Student(id, name, email, pass);
         }
     }
 }
 
-public class Main extends JFrame {
+class AuthService {
+    private final List<User> users = UserFileManager.loadAll();
+    private User currentUser;
 
-    Studentmanager sm1;
-    JTextField[] fields = new JTextField[5];
-    JTextArea output = new JTextArea();
+    User login(String id, String password) {
+        for (User u : users) {
+            if (u.getId().equals(id.trim()) && u.checkPassword(password)) {
+                currentUser = u;
+                return u;
+            }
+        }
+        return null;
+    }
 
-    public Main(Studentmanager sm) {
+    void logout() { currentUser = null; }
+    User getCurrentUser() { return currentUser; }
 
-        sm1 = sm;
+    void updateProfile(String name, String email, String newPassword) {
+        currentUser.setName(name);
+        currentUser.setEmail(email);
+        if (!newPassword.isEmpty()) currentUser.setPassword(newPassword);
+        UserFileManager.saveAll(users);
+    }
+}
 
-        setTitle("Student Management");
-        setSize(500, 550);
-        setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
+class UiHelper {
+    static final String APP_TITLE = "Student Affairs Management System";
+
+    static JPanel header(String moduleName) {
+        JPanel text = new JPanel();
+        text.setLayout(new BoxLayout(text, BoxLayout.Y_AXIS));
+        text.setBorder(BorderFactory.createEmptyBorder(12, 16, 12, 16));
+        JLabel title = new JLabel(APP_TITLE);
+        title.setFont(title.getFont().deriveFont(Font.BOLD, 22f));
+        text.add(title);
+        text.add(new JLabel(moduleName));
+
+        JPanel wrapper = new JPanel(new BorderLayout());
+        wrapper.add(text, BorderLayout.CENTER);
+        wrapper.add(new JSeparator(), BorderLayout.SOUTH);
+        return wrapper;
+    }
+
+    static JPanel footer() {
+        JPanel p = new JPanel(new FlowLayout(FlowLayout.LEFT, 10, 6));
+        p.add(new JLabel("Data folder: " + UserFileManager.DATA_DIR.getAbsolutePath()));
+        JPanel wrapper = new JPanel(new BorderLayout());
+        wrapper.add(new JSeparator(), BorderLayout.NORTH);
+        wrapper.add(p, BorderLayout.CENTER);
+        return wrapper;
+    }
+
+    static JPanel sectionHeading(String title, String description) {
+        JPanel p = new JPanel();
+        p.setLayout(new BoxLayout(p, BoxLayout.Y_AXIS));
+        JLabel t = new JLabel(title);
+        t.setFont(t.getFont().deriveFont(Font.BOLD, 18f));
+        p.add(t);
+        p.add(new JLabel(description));
+        return p;
+    }
+
+    static void addRow(JPanel form, int row, String label, JComponent field) {
+        GridBagConstraints c = new GridBagConstraints();
+        c.gridx = 0; c.gridy = row;
+        c.anchor = GridBagConstraints.WEST;
+        c.insets = new Insets(4, 4, 4, 10);
+        form.add(new JLabel(label), c);
+        c.gridx = 1;
+        c.insets = new Insets(4, 0, 4, 4);
+        form.add(field, c);
+    }
+}
+
+class LoginFrame extends JFrame {
+    private final AuthService auth;
+    private final JTextField idField = new JTextField(20);
+    private final JPasswordField passField = new JPasswordField(20);
+
+    LoginFrame(AuthService auth) {
+        this.auth = auth;
+        setTitle(UiHelper.APP_TITLE);
+        setSize(600, 400);
+        setDefaultCloseOperation(EXIT_ON_CLOSE);
         setLocationRelativeTo(null);
 
-        String[] labels = { "ID", "Name", "Age", "Department", "Email" };
+        JButton loginBtn = new JButton("Login");
+        loginBtn.addActionListener(e -> doLogin());
+        getRootPane().setDefaultButton(loginBtn);
 
-        JPanel form = new JPanel(new GridLayout(5, 2, 5, 5));
+        JPanel form = new JPanel(new GridBagLayout());
+        UiHelper.addRow(form, 0, "User ID:", idField);
+        UiHelper.addRow(form, 1, "Password:", passField);
+        UiHelper.addRow(form, 2, "", loginBtn);
 
-        for (int i = 0; i < 5; i++) {
-            form.add(new JLabel(labels[i]));
-            fields[i] = new JTextField();
-            form.add(fields[i]);
-        }
+        JPanel wrap = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 12));
+        wrap.add(form);
 
-        JButton add = new JButton("Add");
-        JButton show = new JButton("Show All");
-        JButton search = new JButton("Search");
-        JButton update = new JButton("Update");
-        JButton delete = new JButton("Delete");
-        JButton clear = new JButton("Clear");
+        JPanel page = new JPanel(new BorderLayout());
+        page.setBorder(BorderFactory.createEmptyBorder(14, 14, 14, 14));
+        page.add(UiHelper.sectionHeading("Login", "Enter your ID and password to continue."),
+                BorderLayout.NORTH);
+        page.add(wrap, BorderLayout.CENTER);
 
-        JPanel buttons = new JPanel(new GridLayout(2, 3, 5, 5));
-
-        buttons.add(add);
-        buttons.add(show);
-        buttons.add(search);
-        buttons.add(update);
-        buttons.add(delete);
-        buttons.add(clear);
-
-        output.setEditable(false);
-
-        add(form, BorderLayout.NORTH);
-        add(new JScrollPane(output), BorderLayout.CENTER);
-        add(buttons, BorderLayout.SOUTH);
-
-        // Add
-        add.addActionListener(e -> {
-            try {
-                Student s = new Student(
-                        Integer.parseInt(fields[0].getText().trim()),
-                        fields[1].getText(),
-                        Integer.parseInt(fields[2].getText().trim()),
-                        fields[3].getText(),
-                        fields[4].getText());
-
-                sm1.addstudent(s);
-                StudentFile.save(sm1);
-
-                JOptionPane.showMessageDialog(this, "Student Added");
-
-            } catch (NumberFormatException ex) {
-                JOptionPane.showMessageDialog(this, "Enter valid ID and Age");
-            }
-        });
-
-        // Show All
-        show.addActionListener(e -> {
-            output.setText("");
-
-            for (int i = 0; i < sm1.students.size(); i++) {
-                Student s = sm1.students.get(i);
-
-                output.append(
-                        s.getid() + " | " +
-                                s.getname() + " | " +
-                                s.getage() + " | " +
-                                s.getdepartment() + " | " +
-                                s.getemail() + "\n");
-            }
-        });
-
-        // Search
-        search.addActionListener(e -> {
-            try {
-                int id = Integer.parseInt(fields[0].getText().trim());
-
-                output.setText("Student Not Found");
-
-                for (int i = 0; i < sm1.students.size(); i++) {
-                    Student s = sm1.students.get(i);
-
-                    if (s.getid() == id) {
-                        output.setText(
-                                s.getid() + " | " +
-                                        s.getname() + " | " +
-                                        s.getage() + " | " +
-                                        s.getdepartment() + " | " +
-                                        s.getemail());
-
-                        break;
-                    }
-                }
-
-            } catch (NumberFormatException ex) {
-                JOptionPane.showMessageDialog(this, "Enter valid ID");
-            }
-        });
-
-        // Update
-        update.addActionListener(e -> {
-            try {
-                int id = Integer.parseInt(fields[0].getText().trim());
-                int age = Integer.parseInt(fields[2].getText().trim());
-
-                boolean found = false;
-
-                for (int i = 0; i < sm1.students.size(); i++) {
-                    if (sm1.students.get(i).getid() == id) {
-                        found = true;
-                        break;
-                    }
-                }
-
-                if (found) {
-                    sm1.updateStudent(
-                            id,
-                            fields[1].getText(),
-                            age,
-                            fields[3].getText(),
-                            fields[4].getText());
-
-                    StudentFile.save(sm1);
-
-                    JOptionPane.showMessageDialog(this, "Student Updated");
-
-                } else {
-                    JOptionPane.showMessageDialog(this, "Student Not Found");
-                }
-
-            } catch (NumberFormatException ex) {
-                JOptionPane.showMessageDialog(this, "Enter valid ID and Age");
-            }
-        });
-
-        // Delete
-        delete.addActionListener(e -> {
-            try {
-                int id = Integer.parseInt(fields[0].getText().trim());
-
-                int oldSize = sm1.students.size();
-
-                sm1.delete(id);
-
-                if (oldSize > sm1.students.size()) {
-                    StudentFile.save(sm1);
-
-                    JOptionPane.showMessageDialog(this, "Student Deleted");
-
-                } else {
-                    JOptionPane.showMessageDialog(this, "Student Not Found");
-                }
-
-            } catch (NumberFormatException ex) {
-                JOptionPane.showMessageDialog(this, "Enter valid ID");
-            }
-        });
-
-        // Clear
-        clear.addActionListener(e -> {
-            for (int i = 0; i < 5; i++) {
-                fields[i].setText("");
-            }
-        });
+        add(UiHelper.header("User Module"), BorderLayout.NORTH);
+        add(page, BorderLayout.CENTER);
+        add(UiHelper.footer(), BorderLayout.SOUTH);
     }
 
-    public static void main(String[] args) {
-
-        Studentmanager sm1 = new Studentmanager();
-
-        boolean loaded = StudentFile.load(sm1);
-
-        if (!loaded) {
-            Student student1 = new Student(1, "Hady", 19, "Front-End", "efwe@gmail.com");
-            Student student2 = new Student(2, "Hassan", 25, "Back-End", "efwww@gmail.com");
-
-            sm1.addstudent(student1);
-            sm1.addstudent(student2);
-
-            StudentFile.save(sm1);
+    private void doLogin() {
+        User u = auth.login(idField.getText(), new String(passField.getPassword()));
+        if (u == null) {
+            JOptionPane.showMessageDialog(this, "Wrong ID or password.",
+                    "Login failed", JOptionPane.ERROR_MESSAGE);
+            return;
         }
+        new MainFrame(auth).setVisible(true);
+        dispose();
+    }
+}
 
-        Main window = new Main(sm1);
-        window.setVisible(true);
+class MainFrame extends JFrame {
+    private final AuthService auth;
+
+    MainFrame(AuthService auth) {
+        this.auth = auth;
+        User u = auth.getCurrentUser();
+
+        setTitle(UiHelper.APP_TITLE);
+        setSize(984, 621);
+        setDefaultCloseOperation(EXIT_ON_CLOSE);
+        setLocationRelativeTo(null);
+
+        JTabbedPane tabs = new JTabbedPane();
+        tabs.addTab("Features", buildFeatures());
+        tabs.addTab("My Profile", buildProfile(u));
+
+        JButton logout = new JButton("Logout");
+        logout.addActionListener(e -> {
+            auth.logout();
+            new LoginFrame(auth).setVisible(true);
+            dispose();
+        });
+        JPanel bar = new JPanel(new BorderLayout());
+        bar.setBorder(BorderFactory.createEmptyBorder(8, 8, 8, 8));
+        bar.add(new JLabel("Logged in as: " + u.getName() + " (" + u.getRole() + ")"),
+                BorderLayout.WEST);
+        bar.add(logout, BorderLayout.EAST);
+
+        JPanel center = new JPanel(new BorderLayout());
+        center.setBorder(BorderFactory.createEmptyBorder(6, 6, 0, 6));
+        center.add(tabs, BorderLayout.CENTER);
+        center.add(bar, BorderLayout.SOUTH);
+
+        add(UiHelper.header("User Module"), BorderLayout.NORTH);
+        add(center, BorderLayout.CENTER);
+        add(UiHelper.footer(), BorderLayout.SOUTH);
+    }
+
+    private JPanel buildFeatures() {
+        JPanel grid = new JPanel(new GridLayout(0, 2, 10, 10));
+        grid.add(featureButton("Student Management", "MANAGE_STUDENTS"));
+        grid.add(featureButton("Course Registration", "REGISTRATION"));
+        grid.add(featureButton("Grades Entry", "GRADES"));
+        grid.add(featureButton("Attendance", "ATTENDANCE"));
+        grid.add(featureButton("Academic History", "HISTORY"));
+        grid.add(featureButton("Reports", "REPORTS"));
+
+        JPanel wrap = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 14));
+        wrap.add(grid);
+
+        JPanel page = new JPanel(new BorderLayout());
+        page.setBorder(BorderFactory.createEmptyBorder(12, 12, 12, 12));
+        page.add(UiHelper.sectionHeading("Features",
+                "Features are restricted according to your role."), BorderLayout.NORTH);
+        page.add(wrap, BorderLayout.CENTER);
+        return page;
+    }
+
+    private JButton featureButton(String text, String permission) {
+        JButton b = new JButton(text);
+        b.setEnabled(auth.getCurrentUser().hasPermission(permission));
+        return b;
+    }
+
+    private JPanel buildProfile(User u) {
+        JTextField idField = new JTextField(u.getId(), 20);
+        idField.setEditable(false);
+        JTextField nameField = new JTextField(u.getName(), 20);
+        JTextField emailField = new JTextField(u.getEmail(), 20);
+        JPasswordField passField = new JPasswordField(20);
+
+        JButton save = new JButton("Save");
+        save.addActionListener(e -> {
+            auth.updateProfile(nameField.getText(), emailField.getText(),
+                    new String(passField.getPassword()));
+            passField.setText("");
+            JOptionPane.showMessageDialog(this, "Profile updated.");
+        });
+
+        JPanel form = new JPanel(new GridBagLayout());
+        UiHelper.addRow(form, 0, "ID:", idField);
+        UiHelper.addRow(form, 1, "Name:", nameField);
+        UiHelper.addRow(form, 2, "Email:", emailField);
+        UiHelper.addRow(form, 3, "New password:", passField);
+        UiHelper.addRow(form, 4, "", save);
+
+        JPanel wrap = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 12));
+        wrap.add(form);
+
+        JPanel page = new JPanel(new BorderLayout());
+        page.setBorder(BorderFactory.createEmptyBorder(12, 12, 12, 12));
+        page.add(UiHelper.sectionHeading("My Profile",
+                "Update your personal information. Your ID can't be changed."),
+                BorderLayout.NORTH);
+        page.add(wrap, BorderLayout.CENTER);
+        return page;
     }
 }
